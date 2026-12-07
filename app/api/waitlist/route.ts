@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getSupabaseAdmin } from '@/lib/db/supabase'
-import { checkRateLimit } from '@/lib/rate-limit'
+import { checkStrictRateLimit, getRateLimitIdentifier } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 
 const WaitlistSchema = z.object({
@@ -15,11 +15,8 @@ const SUCCESS_BODY = { ok: true, message: 'Gracias, te contactaremos pronto.' }
 
 export async function POST(request: Request) {
   try {
-    const ip =
-      request.headers.get('x-forwarded-for') ||
-      request.headers.get('x-real-ip') ||
-      'unknown'
-    const { success } = await checkRateLimit(`waitlist:${ip}`)
+    const rlId = getRateLimitIdentifier(request)
+    const { success } = await checkStrictRateLimit(`waitlist:${rlId}`, 10, '1 h')
     if (!success) {
       return NextResponse.json(
         { error: 'Too many requests, please try again later.' },
@@ -56,8 +53,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
     }
 
-    // NOTE: confirmation email is intentionally NOT sent yet — SMTP config is
-    // pending (T-019-CONFIG). UI shows the success message only.
     return NextResponse.json(SUCCESS_BODY, { status: 201 })
   } catch (error: unknown) {
     logger.error({ error: (error as Error)?.message }, 'Waitlist route error')
