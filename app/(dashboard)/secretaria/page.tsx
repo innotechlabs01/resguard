@@ -1,19 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import DocumentList from '@/components/secretaria/DocumentList'
-import DocumentForm from '@/components/secretaria/DocumentForm'
 import { useAuth } from '@/lib/auth-context'
+import { SecretariaPanel } from '@/components/secretaria/secretaria-panel'
 
 export default function SecretariaPage() {
   const { user, isLoaded } = useAuth()
-  const [buildingId, setBuildingId] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (isLoaded && user?.buildingId) {
-      setBuildingId(user.buildingId)
-    }
-  }, [isLoaded, user?.buildingId])
+  const buildingId = user?.buildingId ?? null
 
   if (!isLoaded) {
     return (
@@ -25,7 +17,7 @@ export default function SecretariaPage() {
 
   if (!buildingId) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center px-4">
         <div className="text-center space-y-2">
           <h1 className="text-2xl font-bold text-foreground">Secretaría Documental</h1>
           <p className="text-muted-foreground">
@@ -36,11 +28,17 @@ export default function SecretariaPage() {
     )
   }
 
+  const canManage = user?.role === 'super_admin' || user?.role === 'admin'
+
   return (
-    <div>
-      <h1>Secretaría Documental</h1>
-      <DocumentForm buildingId={buildingId} />
-      <DocumentList buildingId={buildingId} />
-    </div>
+    <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Secretaría Documental</h1>
+        <p className="text-sm text-muted-foreground">
+          Repositorio de actas, reglamentos y documentos oficiales de tu copropiedad.
+        </p>
+      </div>
+      <SecretariaPanel buildingId={buildingId} canManage={canManage} />
+    </main>
   )
 }
