@@ -41,6 +41,8 @@ import { SurveysPanel } from '../dashboard/surveys-panel'
 import { OnboardingPanel } from '../dashboard/onboarding-panel'
 import { TeamPanel } from './team-panel'
 import { BuildingForm } from '@/components/forms/building-form'
+import { SecretariaPanel } from '@/components/secretaria/secretaria-panel'
+import { BillingPanel } from '@/components/billing/billing-panel'
 
 const ParkingMap = lazy(() => import('@/components/dashboard/parking-map').then(m => ({ default: m.ParkingMap })))
 const AlertsPanel = lazy(() => import('@/components/dashboard/alerts-panel').then(m => ({ default: m.AlertsPanel })))
@@ -66,6 +68,8 @@ const tabTitles: Record<string, string> = {
   alerts: 'Alertas',
   reports: 'Reportes',
   settings: 'Configuración',
+  secretaria: 'Secretaría Documental',
+  billing: 'Plan y Suscripción',
   surveys: 'Encuestas',
   onboarding: 'Onboarding',
   concierge: 'Concierge',
@@ -221,6 +225,7 @@ export function AdminDashboard() {
   const [parkingSpots, setParkingSpots] = useState<ParkingSpot[]>([])
   const [alerts, setAlerts] = useState<Alert[]>([])
   const [buildings, setBuildings] = useState<BuildingStats[]>([])
+  const [buildingOrgIds, setBuildingOrgIds] = useState<Record<string, string>>({})
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('')
   const [showCreateBuilding, setShowCreateBuilding] = useState(false)
   const [buildingsLoaded, setBuildingsLoaded] = useState(false)
@@ -255,9 +260,15 @@ export function AdminDashboard() {
       const res = await fetch('/api/buildings')
       if (!res.ok) return
       const data = await res.json()
-      const list: BuildingStats[] = Array.isArray(data)
-        ? data.map(mapBuildingRow)
-        : (data.buildings || []).map(mapBuildingRow)
+      const rawList: any[] = Array.isArray(data) ? data : (data.buildings || [])
+      const list: BuildingStats[] = rawList.map(mapBuildingRow)
+      const orgMap: Record<string, string> = {}
+      for (const row of rawList) {
+        if (row?.id && row?.organization_id) {
+          orgMap[row.id] = row.organization_id
+        }
+      }
+      setBuildingOrgIds(orgMap)
       setBuildings(list)
       setSelectedBuildingId((prev) => {
         if (prev && list.some((b) => b.id === prev)) return prev
@@ -598,6 +609,31 @@ export function AdminDashboard() {
         return <SurveysPanel buildingId={building?.id || ''} />
       case 'onboarding':
         return <OnboardingPanel buildingId={building?.id || ''} />
+      case 'secretaria':
+        return building ? (
+          <SecretariaPanel buildingId={building.id} canManage={true} />
+        ) : null
+      case 'billing': {
+        const orgId = (building?.id ? buildingOrgIds[building.id] : undefined) || (user as { organizationId?: string } | null)?.organizationId
+        if (!orgId) {
+          return (
+            <Card>
+              <CardHeader>
+                <CardTitle>Plan y Suscripción</CardTitle>
+                <CardDescription>
+                  Este edificio aún no tiene una organización de facturación asociada.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          )
+        }
+        return (
+          <BillingPanel
+            organizationId={orgId}
+            organizationName={building?.name || 'Tu Administración'}
+          />
+        )
+      }
       case 'settings':
         return building ? <AdminSettingsPanel building={building} /> : null
       default:
