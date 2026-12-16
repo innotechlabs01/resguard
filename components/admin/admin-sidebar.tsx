@@ -23,6 +23,9 @@ import {
   UserPlus,
   Bot,
   Inbox,
+  ShieldCheck,
+  FolderOpen,
+  Receipt,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -54,6 +57,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
     label: 'Comunidad',
     items: [
       { id: 'residents', icon: Users, label: 'Residentes' },
+      { id: 'team', icon: ShieldCheck, label: 'Equipo y Vigilantes' },
       { id: 'comunicaciones', icon: Send, label: 'Comunicaciones' },
       { id: 'chat', icon: MessageSquare, label: 'Mensajes' },
       { id: 'assemblies', icon: CalendarDays, label: 'Asambleas' },
@@ -78,6 +82,8 @@ const navSections: { label: string; items: NavItem[] }[] = [
     items: [
       { id: 'pqrs', icon: Ticket, label: 'PQRS' },
       { id: 'convivencia', icon: ShieldAlert, label: 'Convivencia' },
+      { id: 'secretaria', icon: FolderOpen, label: 'Secretaría' },
+      { id: 'billing', icon: Receipt, label: 'Suscripción' },
       { id: 'concierge', icon: Bot, label: 'Concierge' },
       { id: 'settings', icon: Settings, label: 'Configuración' },
     ],

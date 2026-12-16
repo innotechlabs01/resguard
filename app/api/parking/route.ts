@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth/requireAuth'
-import { assertBuildingAccess } from '@/lib/auth/assertBuildingAccess'
+import { assertBuildingAccessAsync } from '@/lib/auth/assertBuildingAccess'
 import { getParkingSpots, getParkingSpotById, createParkingSpot, updateParkingSpot, deleteParkingSpot } from '@/lib/db/queries/parking'
 import { logger } from '@/lib/logger'
 
 const log = logger.child({ module: 'api/parking' })
+const PARKING_MUTATION_ROLES = new Set(['super_admin', 'admin', 'vigilante'])
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     if (!buildingId) {
       return NextResponse.json({ error: 'buildingId required' }, { status: 400 })
     }
-    const access = assertBuildingAccess(user, buildingId)
+    const access = await assertBuildingAccessAsync(user, buildingId)
     if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
     const spots = await getParkingSpots(buildingId)
@@ -36,9 +37,16 @@ export async function POST(request: Request) {
     if (authRes instanceof Response) return authRes
     const { user } = authRes
 
-    const body = await request.json()
+    if (!PARKING_MUTATION_ROLES.has(user.role)) {
+      return NextResponse.json({ error: 'Forbidden: insufficient role' }, { status: 403 })
+    }
 
-    const access = assertBuildingAccess(user, body.building_id)
+    const body = await request.json()
+    if (!body.building_id) {
+      return NextResponse.json({ error: 'building_id required' }, { status: 400 })
+    }
+
+    const access = await assertBuildingAccessAsync(user, body.building_id)
     if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
     const spotData = {
@@ -67,6 +75,10 @@ export async function PUT(request: Request) {
     if (authRes instanceof Response) return authRes
     const { user } = authRes
 
+    if (!PARKING_MUTATION_ROLES.has(user.role)) {
+      return NextResponse.json({ error: 'Forbidden: insufficient role' }, { status: 403 })
+    }
+
     const body = await request.json()
     const { id, ...updates } = body
 
@@ -79,7 +91,7 @@ export async function PUT(request: Request) {
     if (!existingSpot) {
       return NextResponse.json({ error: 'Parking spot not found' }, { status: 404 })
     }
-    const access = assertBuildingAccess(user, existingSpot.building_id)
+    const access = await assertBuildingAccessAsync(user, existingSpot.building_id)
     if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
     if (updates.building_id !== undefined && updates.building_id !== existingSpot.building_id) {
@@ -100,6 +112,10 @@ export async function DELETE(request: Request) {
     if (authRes instanceof Response) return authRes
     const { user } = authRes
 
+    if (!PARKING_MUTATION_ROLES.has(user.role)) {
+      return NextResponse.json({ error: 'Forbidden: insufficient role' }, { status: 403 })
+    }
+
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 
@@ -112,7 +128,7 @@ export async function DELETE(request: Request) {
     if (!existingSpot) {
       return NextResponse.json({ error: 'Parking spot not found' }, { status: 404 })
     }
-    const access = assertBuildingAccess(user, existingSpot.building_id)
+    const access = await assertBuildingAccessAsync(user, existingSpot.building_id)
     if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
     await deleteParkingSpot(id)
