@@ -1,6 +1,7 @@
 import { streamText, UIMessage, convertToModelMessages, consumeStream } from 'ai'
-import { buildingRegulations } from '@/lib/mock-data'
-import { secureApiHandler, addSecurityHeaders } from './../../../lib/api/securityMiddleware'
+import { requireAuth } from '@/lib/auth/requireAuth'
+import { getBuildingById } from '@/lib/db/queries/buildings'
+import { secureApiHandler, addSecurityHeaders } from '@/lib/api/securityMiddleware'
 import { NextResponse } from 'next/server'
 import { logger } from '@/lib/logger'
 
@@ -8,29 +9,44 @@ const log = logger.child({ module: 'api/chat' })
 
 export const maxDuration = 30
 
-const systemPrompt = `You are an AI Concierge assistant for "Torres del Parque" residential building. Your role is to help security guards and administrators answer questions about building regulations, policies, and procedures.
+function buildSystemPrompt(buildingName: string, buildingAddress?: string | null, totalUnits?: number | null) {
+  return `You are the AI Concierge assistant for "${buildingName}" managed with ResGuard (horizontal property management in Colombia). Your role is to help administrators, security guards, and residents answer questions about building operations, coexistence guidelines, and procedures.
 
-You have access to the building's internal regulations document below. Always answer questions based on this document when relevant. If a question is not covered by the regulations, provide helpful general guidance but mention that it's not explicitly covered in the current regulations.
+## Building Context:
+- Building: ${buildingName}
+${buildingAddress ? `- Address: ${buildingAddress}\n` : ''}${totalUnits ? `- Total units: ${totalUnits}\n` : ''}- For emergencies in Colombia, always recommend calling 123 first and then notifying building security.
+- If a question depends on building-specific internal bylaws not provided here, clearly state that the user should verify the building's official regulations (Reglamento de Propiedad Horizontal) or contact the administration.
 
-Be professional, concise, and helpful. When quoting specific rules, reference the section they come from.
-
-## Building Regulations Document:
-${buildingRegulations}
-
-## Additional Context:
-- The building has 8 floors with units numbered 101-108, 201-208, etc.
-- Visitor parking has 20 spots (V-01 to V-20) with a 2-hour free limit
-- Security operates 24/7 with shift changes at 6:00 AM, 2:00 PM, and 10:00 PM
-- For emergencies, always recommend calling 123 first and then notifying building security
-
-Always respond in the same language the user asks the question in (Spanish or English).`
+Be professional, concise, and helpful. Always respond in the same language the user asks the question in (Spanish or English).`
+}
 
 async function handler(req: Request) {
+  const authRes = await requireAuth(req)
+  if (authRes instanceof Response) return addSecurityHeaders(authRes)
+  const { user } = authRes
+
   const { messages }: { messages: UIMessage[] } = await req.json()
+
+  let buildingName = 'tu copropiedad'
+  let buildingAddress: string | null = null
+  let totalUnits: number | null = null
+
+  if (user.building_id) {
+    try {
+      const building = await getBuildingById(user.building_id)
+      if (building) {
+        buildingName = building.name
+        buildingAddress = building.address
+        totalUnits = building.total_units
+      }
+    } catch (error) {
+      log.warn({ error, buildingId: user.building_id }, 'Could not load building context for AI chat')
+    }
+  }
 
   const result = streamText({
     model: 'anthropic/claude-sonnet-4-20250514',
-    system: systemPrompt,
+    system: buildSystemPrompt(buildingName, buildingAddress, totalUnits),
     messages: await convertToModelMessages(messages),
     abortSignal: req.signal,
   })
@@ -43,19 +59,17 @@ async function handler(req: Request) {
     },
     consumeSseStream: consumeStream,
   })
-  
-  // Add security headers
+
   return addSecurityHeaders(response)
 }
 
 export const POST = secureApiHandler(handler)
 
-// GET method for health check or simple access
 export async function GET() {
-  return addSecurityHeaders(new NextResponse(JSON.stringify({ 
-    status: 'API is running', 
-    timestamp: new Date().toISOString() 
+  return addSecurityHeaders(new NextResponse(JSON.stringify({
+    status: 'API is running',
+    timestamp: new Date().toISOString(),
   }), {
-    headers: { 'Content-Type': 'application/json' }
+    headers: { 'Content-Type': 'application/json' },
   }))
 }
