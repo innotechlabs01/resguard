@@ -36,31 +36,37 @@ export function AuthProvider({ children, onLogoutExtra }: AuthProviderProps) {
 
   useEffect(() => {
     let mounted = true
+    let deferredTimer: ReturnType<typeof setTimeout> | null = null
 
-    const init = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!mounted) return
-
-      if (session?.user) {
-        await loadUserProfile(session.user.id)
-      } else {
-        setUser(null)
-      }
-      setIsLoaded(true)
+    const scheduleProfileLoad = (uid: string) => {
+      if (deferredTimer) clearTimeout(deferredTimer)
+      // Defer Supabase DB queries out of onAuthStateChange so GoTrue releases
+      // its Navigator LockManager lock (`lock:sb-<ref>-auth-token`) first.
+      deferredTimer = setTimeout(() => {
+        void loadUserProfile(uid)
+          .catch(() => {
+            if (mounted) setUser(null)
+          })
+          .finally(() => {
+            if (mounted) setIsLoaded(true)
+          })
+      }, 0)
     }
 
-    init()
-
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return
       if (session?.user) {
-        await loadUserProfile(session.user.id)
+        scheduleProfileLoad(session.user.id)
       } else {
+        if (deferredTimer) clearTimeout(deferredTimer)
         setUser(null)
+        setIsLoaded(true)
       }
     })
 
     return () => {
       mounted = false
+      if (deferredTimer) clearTimeout(deferredTimer)
       sub.subscription.unsubscribe()
     }
   }, [])
